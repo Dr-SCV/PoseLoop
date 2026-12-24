@@ -1,0 +1,29 @@
+diff --git a/wapr/estimator.py b/wapr/estimator.py
+index 9ac0e15..b99aed4 100644
+--- a/wapr/estimator.py
++++ b/wapr/estimator.py
+@@ -1184,9 +1184,12 @@ class WAPREstimator:
+             poses_np[:, :, :3, :3] = rots[None]
+             poses_np[:, :, :3, 3] = translations[:, None, :]
+             poses = torch.as_tensor(poses_np.reshape(count * group, 4, 4), device=self.device)
+-            mask_batch = np.stack(masks, axis=0)
+-            mask_pose = torch.as_tensor(mask_batch, device=self.device, dtype=torch.float32)
+-            mask_pose = mask_pose.repeat_interleave(group, dim=0)
++            # Local change: box-only instances never read the mask channel, so the full-frame masks are not uploaded.
++            mask_pose = None
++            if any(masked):
++                mask_batch = np.stack(masks, axis=0)
++                mask_pose = torch.as_tensor(mask_batch, device=self.device, dtype=torch.float32)
++                mask_pose = mask_pose.repeat_interleave(group, dim=0)
+             mesh_rows = [mesh for mesh in meshes for _ in range(group)]
+             mesh_ids = [mid for mid in prepared_ids[batch_start:batch_start + count] for _ in range(group)]
+             center_rows = np.repeat(np.stack(centers, axis=0).astype(np.float32), group, axis=0)
+@@ -1201,7 +1204,7 @@ class WAPREstimator:
+                 indices = torch.as_tensor(row_indices, device=self.device)
+                 selected_meshes = [mesh_rows[index] for index in row_indices]
+                 refined = self._refine(
+-                    self.nets[net_name], poses[indices], rgb_pose, depth_pose, mask_pose[indices],
++                    self.nets[net_name], poses[indices], rgb_pose, depth_pose, None if mask_pose is None else mask_pose[indices],
+                     K, selected_meshes[0], center_rows[row_indices], diameter_rows[row_indices],
+                     iters=recipe.wapr_iters, max_rot=recipe.wapr_max_rot_rad,
+                     crop_ratio=recipe.refine_crop_ratio, use_mask=use_mask, meshes=selected_meshes,
